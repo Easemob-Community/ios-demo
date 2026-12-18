@@ -22,9 +22,5 @@ playground.xcworkspace
 DerivedData/
 *.playground/
 
-# CocoaPods
-Pods/
-*.xcworkspace
-
 # Env
 .env
