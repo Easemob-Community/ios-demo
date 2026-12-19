@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		14107455287B1AE40E7369F9 /* HyphenateChat in Frameworks */ = {isa = PBXBuildFile; productRef = F50D7D4C6196A7B7D0749324 /* HyphenateChat */; };
+		A1B2C3D4E5F60718293A4B5C /* EMKit in Frameworks */ = {isa = PBXBuildFile; productRef = B2C3D4E5F60718293A4B5C6D /* EMKit */; };
 		2F3BE05A74DB9ACA36C0F1F9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62806E29864431E076745AE7 /* AppDelegate.swift */; };
 		6876570E3E4589C6FE27D98E /* ChatService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4354B15F9E77E4416EB1AAC3 /* ChatService.swift */; };
 		E4BDC2E56601C6885C0C5E78 /* EasemobConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36833778F3EDFB56B7FD54D3 /* EasemobConfig.swift */; };
@@ -26,6 +27,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				14107455287B1AE40E7369F9 /* HyphenateChat in Frameworks */,
+				A1B2C3D4E5F60718293A4B5C /* EMKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -75,6 +77,7 @@
 			name = EasemobDemo;
 			packageProductDependencies = (
 				F50D7D4C6196A7B7D0749324 /* HyphenateChat */,
+				B2C3D4E5F60718293A4B5C6D /* EMKit */,
 			);
 			productName = EasemobDemo;
 			productReference = 3EA989D5AEC2BE1B5A7A7371 /* EasemobDemo.app */;
@@ -102,6 +105,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				098E0CBE331161FD08190C99 /* XCRemoteSwiftPackageReference "HyphenateChat_iOS" */,
+				C3D4E5F60718293A4B5C6D7E /* XCLocalSwiftPackageReference "../easemob-uikit-iOS5.x" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A4B47F285CC9B243AB2079A4 /* Products */;
@@ -301,6 +305,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		C3D4E5F60718293A4B5C6D7E /* XCLocalSwiftPackageReference "../easemob-uikit-iOS5.x" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../easemob-uikit-iOS5.x";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		098E0CBE331161FD08190C99 /* XCRemoteSwiftPackageReference "HyphenateChat_iOS" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -313,6 +324,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		B2C3D4E5F60718293A4B5C6D /* EMKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3D4E5F60718293A4B5C6D7E /* XCLocalSwiftPackageReference "../easemob-uikit-iOS5.x" */;
+			productName = EMKit;
+		};
 		F50D7D4C6196A7B7D0749324 /* HyphenateChat */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 098E0CBE331161FD08190C99 /* XCRemoteSwiftPackageReference "HyphenateChat_iOS" */;

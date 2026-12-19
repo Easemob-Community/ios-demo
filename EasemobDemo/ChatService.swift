@@ -1,76 +1,46 @@
 import Foundation
-import HyphenateChat
 
-enum ChatType {
-    case single
-    case group
-
-    var sdkType: EMChatType {
-        switch self {
-        case .single: return .chat
-        case .group: return .groupChat
-        }
-    }
+/// AppServer 响应模型
+struct ServerLoginResponse: Decodable {
+    let appKey: String
+    let token: String
+    let expiresIn: Int
 }
 
-struct ChatServiceError: LocalizedError {
-    let code: Int
-    let errorDescription: String?
-
-    init(_ error: EMError) {
-        code = error.code.rawValue
-        errorDescription = error.errorDescription
-    }
-}
-
-final class ChatService {
+/// Demo 层 AppServer 交互服务：负责注册与获取环信登录 Token（Kit 不直接访问 AppServer）
+final class ChatService: @unchecked Sendable {
     static let shared = ChatService()
 
     private init() {}
 
-    func login(userId: String, token: String) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            EMClient.shared().login(withUsername: userId, token: token) { _, error in
-                if let error {
-                    continuation.resume(throwing: ChatServiceError(error))
-                } else {
-                    continuation.resume()
-                }
-            }
-        }
-    }
+    /// 请求 server-demo 获取指定用户的环信 Token 与 AppKey
+    func fetchToken(userId: String, password: String = "emkit-demo-pass") async throws -> (token: String, appKey: String) {
+        let base = EasemobConfig.serverDemoBaseURL
 
-    func logout() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            EMClient.shared().logout(true) { error in
-                if let error {
-                    continuation.resume(throwing: ChatServiceError(error))
-                } else {
-                    continuation.resume()
-                }
-            }
+        // 1. 幂等注册账号（若已存在则忽略）
+        if let regURL = URL(string: "\(base)/api/register") {
+            var regReq = URLRequest(url: regURL)
+            regReq.httpMethod = "POST"
+            regReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            regReq.httpBody = try JSONSerialization.data(withJSONObject: ["username": userId, "password": password])
+            _ = try? await URLSession.shared.data(for: regReq)
         }
-    }
 
-    func sendText(_ content: String, to targetId: String, chatType: ChatType) async throws -> EMChatMessage {
-        let body = EMTextMessageBody(text: content)
-        let message = EMChatMessage(
-            conversationID: targetId,
-            from: EMClient.shared().currentUsername ?? "",
-            to: targetId,
-            body: body,
-            ext: nil
-        )
-        message.chatType = chatType.sdkType
-
-        return try await withCheckedThrowingContinuation { continuation in
-            EMClient.shared().chatManager?.send(message, progress: nil) { sent, error in
-                if let error {
-                    continuation.resume(throwing: ChatServiceError(error))
-                } else {
-                    continuation.resume(returning: sent ?? message)
-                }
-            }
+        // 2. 登录换取环信 Token
+        guard let loginURL = URL(string: "\(base)/api/login") else {
+            throw NSError(domain: "EasemobDemo", code: -1, userInfo: [NSLocalizedDescriptionKey: "无效的 server-demo 地址"])
         }
+        var req = URLRequest(url: loginURL)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["username": userId, "password": password])
+
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw NSError(domain: "EasemobDemo", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "登录失败(\(http.statusCode)): \(body)"])
+        }
+        let decoded = try JSONDecoder().decode(ServerLoginResponse.self, from: data)
+        return (decoded.token, decoded.appKey)
     }
 }
