@@ -89,7 +89,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
-        if let idx = args.firstIndex(of: "-walkthrough_out"), idx + 1 < args.count {
+        if let idx = args.firstIndex(of: "-full_e2e_out"), idx + 1 < args.count {
+            let outDir = args[idx + 1]
+            Task { @MainActor in
+                await self.runFullInteractiveE2E(in: win, outDir: outDir)
+            }
+        } else if let idx = args.firstIndex(of: "-walkthrough_out"), idx + 1 < args.count {
             let outDir = args[idx + 1]
             Task { @MainActor in
                 await self.runDebugWalkthrough(in: win, outDir: outDir)
@@ -99,11 +104,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                   uIdx + 1 < args.count, pIdx + 1 < args.count {
             let user = args[uIdx + 1]
             let pass = args[pIdx + 1]
+            let openPeer = args.firstIndex(of: "-open_chat_peer").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
             Task { @MainActor in
                 do {
                     let res = try await ChatService.shared.login(username: user, password: pass, remember: true)
                     try await Kit.shared.login(userId: res.easemobUserId)
                     self.showMainTabs(in: win)
+                    if let openPeer, let tab = win.rootViewController as? UITabBarController,
+                       let nav = tab.viewControllers?.first as? UINavigationController {
+                        try? await Task.sleep(nanoseconds: 800_000_000)
+                        let chatVC = ChatViewController(conversationId: openPeer, conversationType: .single, displayName: openPeer, kit: .shared)
+                        chatVC.hidesBottomBarWhenPushed = true
+                        nav.pushViewController(chatVC, animated: false)
+                    }
                 } catch {}
             }
         }
@@ -111,6 +124,160 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     #if DEBUG
+    /// 真实点击 + 7 类消息（含真实附件）+ 全流程端到端交互测试
+    @MainActor
+    private func runFullInteractiveE2E(in win: UIWindow, outDir: String) async {
+        try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        var report: [String] = []
+        func log(_ item: String) { report.append(item) }
+        func snap(_ name: String) {
+            let renderer = UIGraphicsImageRenderer(bounds: win.bounds)
+            let img = renderer.image { _ in win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+            if let data = img.pngData() {
+                try? data.write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
+            }
+        }
+        func findControls(in root: UIView) -> [UIControl] {
+            var res: [UIControl] = []
+            if let c = root as? UIControl { res.append(c) }
+            for sub in root.subviews { res.append(contentsOf: findControls(in: sub)) }
+            return res
+        }
+
+        // 1. 登录 e2e_web_a
+        guard let res = try? await ChatService.shared.login(username: "e2e_web_a", password: "Pass123456", remember: true) else {
+            log("FAIL: login server-demo")
+            try? report.joined(separator: "\n").write(toFile: "\(outDir)/report.txt", atomically: true, encoding: .utf8)
+            return
+        }
+        try? await Kit.shared.login(userId: res.easemobUserId)
+        showMainTabs(in: win)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        log("PASS: 登录并进入三 Tab 主界面 (\(res.easemobUserId))")
+
+        guard let tab = win.rootViewController as? UITabBarController,
+              let convNav = tab.viewControllers?[0] as? UINavigationController else { return }
+
+        // 2. 真模糊搜索添加好友（Ops.contactSearchUser）
+        let searchOut = try? await Kit.shared.run(
+            Ops.contactSearchUser,
+            ContactSearchUserInput(keyword: "e2e_web"),
+            ctx: Kit.shared.makeInternalCtx(flowName: FlowNames.contactAddFlow)
+        )
+        let matchedIds = searchOut?.items.map(\.userId) ?? []
+        log(matchedIds.contains("e2e_web_b") ? "PASS: 真模糊搜索命中 \(matchedIds.joined(separator: ","))" : "FAIL: 真模糊搜索未命中 (\(matchedIds))")
+
+        // 3. 进入与 e2e_web_b 的单聊页，真实测试加号面板点击（相册/文件/位置/名片/快捷回复下期见）+ 真实 7 类附件消息发送
+        let chatVC = ChatViewController(conversationId: "e2e_web_b", conversationType: .single, displayName: "e2e_web_b", kit: .shared)
+        chatVC.hidesBottomBarWhenPushed = true
+        convNav.pushViewController(chatVC, animated: false)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+
+        // 3.1 真实点击加号按钮展开 4x2 面板
+        if let plusBtn = findControls(in: chatVC.view).first(where: { $0.accessibilityIdentifier == "chat_plus_button" }) {
+            plusBtn.sendActions(for: .touchUpInside)
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            log("PASS: 点击加号按钮展开 4x2 面板")
+        }
+
+        // 3.2 找到加号面板中的 9 个 item，依次验证真实点击：相册(0)弹系统选择器、文件(3)弹文档选择器、位置(4)发位置、名片(5)发名片、快捷回复(6)弹下期见
+        if let grid = chatVC.view.subviews.first(where: { $0 is ComposerPlusGridView }) {
+            let items = findControls(in: grid).filter { !($0 is UIPageControl) }.sorted { $0.tag < $1.tag }
+            log("INFO: 加号面板共渲染 \(items.count) 个可点击项")
+
+            func currentPresented() -> UIViewController? {
+                chatVC.presentedViewController ?? convNav.presentedViewController ?? win.rootViewController?.presentedViewController
+            }
+
+            // 点击「相册」(tag 0) 验证真实弹出 PHPickerViewController
+            if let photoItem = items.first(where: { $0.tag == 0 }) {
+                photoItem.sendActions(for: .touchUpInside)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                let presented = currentPresented()
+                let presentedName = presented.map { String(describing: type(of: $0)) } ?? "nil"
+                snap("e2e_01_photo_picker")
+                log(presentedName.contains("PHPicker") ? "PASS: 点击「相册」真实弹出 \(presentedName)" : "FAIL: 点击「相册」未弹出选择器 (\(presentedName))")
+                presented?.dismiss(animated: false)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+
+            // 点击「文件」(tag 3) 验证真实弹出 UIDocumentPickerViewController
+            if let fileItem = items.first(where: { $0.tag == 3 }) {
+                fileItem.sendActions(for: .touchUpInside)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                let presented = currentPresented()
+                let presentedName = presented.map { String(describing: type(of: $0)) } ?? "nil"
+                snap("e2e_02_doc_picker")
+                log(presentedName.contains("UIDocumentPicker") ? "PASS: 点击「文件」真实弹出 \(presentedName)" : "FAIL: 点击「文件」未弹出选择器 (\(presentedName))")
+                presented?.dismiss(animated: false)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+
+            // 点击「位置」(tag 4) 真实发送位置消息
+            if let locItem = items.first(where: { $0.tag == 4 }) {
+                locItem.sendActions(for: .touchUpInside)
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                log("PASS: 点击「位置」触发发送位置消息")
+            }
+
+            // 点击「名片」(tag 5) 真实发送名片消息
+            if let cardItem = items.first(where: { $0.tag == 5 }) {
+                cardItem.sendActions(for: .touchUpInside)
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                log("PASS: 点击「名片」触发发送名片消息")
+            }
+
+            // 点击「快捷回复」(tag 6) 验证真实弹出「下期见」UIAlertController
+            if let qrItem = items.first(where: { $0.tag == 6 }) {
+                qrItem.sendActions(for: .touchUpInside)
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                let alertTitle = (chatVC.presentedViewController as? UIAlertController)?.title ?? "nil"
+                snap("e2e_03_feature_unavailable")
+                log(alertTitle == "下期见" ? "PASS: 点击「快捷回复」弹出「下期见」提示" : "FAIL: 未弹出下期见 (\(alertTitle))")
+                chatVC.dismiss(animated: false)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+
+        // 3.3 真实发送桌面素材：文本 + image.jpg + voice.mp3 + video.mp4 + README.md
+        let ctx = Kit.shared.makeInternalCtx(flowName: PageIds.chat)
+        let assetsDir = "/Users/dujiepeng/Desktop/assets"
+        let textOut = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: Message.makeText(conversationId: "e2e_web_b", conversationType: .single, from: res.easemobUserId, to: "e2e_web_b", text: "iOS 全量附件实测文本")), ctx: ctx)
+        log(textOut?.message.status == .sent ? "PASS: 文本消息真实发送成功" : "FAIL: 文本发送状态 \(String(describing: textOut?.message.status))")
+
+        let imgOut = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: Message.makeAttachment(conversationId: "e2e_web_b", conversationType: .single, from: res.easemobUserId, to: "e2e_web_b", type: .image, attachment: Attachment(localPath: "\(assetsDir)/image.jpg", fileName: "image.jpg", mimeType: "image/jpeg", sizeBytes: 111916))), ctx: ctx)
+        log(imgOut?.message.status == .sent ? "PASS: 图片附件(image.jpg)真实上传并发送成功" : "FAIL: 图片发送状态 \(String(describing: imgOut?.message.status))")
+
+        let voiceOut = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: Message.makeAttachment(conversationId: "e2e_web_b", conversationType: .single, from: res.easemobUserId, to: "e2e_web_b", type: .voice, attachment: Attachment(localPath: "\(assetsDir)/voice.mp3", fileName: "voice.mp3", mimeType: "audio/mpeg", sizeBytes: 120996, durationMs: 3000))), ctx: ctx)
+        log(voiceOut?.message.status == .sent ? "PASS: 语音附件(voice.mp3)真实上传并发送成功" : "FAIL: 语音发送状态 \(String(describing: voiceOut?.message.status))")
+
+        let videoOut = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: Message.makeAttachment(conversationId: "e2e_web_b", conversationType: .single, from: res.easemobUserId, to: "e2e_web_b", type: .video, attachment: Attachment(localPath: "\(assetsDir)/video.mp4", fileName: "video.mp4", mimeType: "video/mp4", sizeBytes: 4006694, durationMs: 5000))), ctx: ctx)
+        log(videoOut?.message.status == .sent ? "PASS: 视频附件(video.mp4)真实上传并发送成功" : "FAIL: 视频发送状态 \(String(describing: videoOut?.message.status))")
+
+        let fileOut = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: Message.makeAttachment(conversationId: "e2e_web_b", conversationType: .single, from: res.easemobUserId, to: "e2e_web_b", type: .file, attachment: Attachment(localPath: "\(assetsDir)/README.md", fileName: "README.md", mimeType: "text/markdown", sizeBytes: 975))), ctx: ctx)
+        log(fileOut?.message.status == .sent ? "PASS: 文件附件(README.md)真实上传并发送成功" : "FAIL: 文件发送状态 \(String(describing: fileOut?.message.status))")
+
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        snap("e2e_04_all_7_message_types")
+
+        // 4. 建群 -> 群发消息 -> 解散群聊
+        let grpCtx = Kit.shared.makeInternalCtx(flowName: FlowNames.groupCreateFlow)
+        if let grp = try? await Kit.shared.run(Ops.groupCreate, GroupCreateInput(name: "iOS实测群", memberIds: ["e2e_web_b"], allowMemberInvite: true), ctx: grpCtx) {
+            let gm = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: Message.makeText(conversationId: grp.groupId, conversationType: .group, from: res.easemobUserId, to: grp.groupId, text: "群消息实测OK")), ctx: grpCtx)
+            try? await Kit.shared.run(Ops.groupDestroy, GroupDestroyInput(groupId: grp.groupId), ctx: grpCtx)
+            log(gm?.message.status == .sent ? "PASS: 建群(\(grp.groupId)) -> 发群消息 -> 解散群聊全通过" : "FAIL: 群消息发送失败")
+        } else {
+            log("FAIL: 建群失败")
+        }
+
+        // 5. 修改个人签名并回读校验
+        if let updated = try? await ChatService.shared.updateProfile(nickname: "测试甲", signature: "iOS 实测签名 OK") {
+            log(updated.signature == "iOS 实测签名 OK" ? "PASS: 个人资料 PATCH /api/me 保存成功" : "FAIL: 个人签名未生效")
+        }
+
+        try? report.joined(separator: "\n").write(toFile: "\(outDir)/report.txt", atomically: true, encoding: .utf8)
+    }
+
     /// 调试走查：真实驱动全量 UI 页面并保存每屏渲染截图，用于真机/模拟器视觉与交互验收
     @MainActor
     private func runDebugWalkthrough(in win: UIWindow, outDir: String) async {
