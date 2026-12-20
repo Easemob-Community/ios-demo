@@ -434,9 +434,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-// MARK: - 标准登录 / 注册页（严格对齐设计稿 01 & 01b）
+// MARK: - 标准登录 / 注册页（对齐 Flutter / RN / 鸿蒙居中品牌卡片风格）
 
-/// Demo 标准登录与注册页面：品牌标、分段切换「登录 | 注册」、带显隐开关密码框、保持登录状态、注册并登录闭环
+/// Demo 标准登录与注册页面：
+/// 居中翡翠绿圆角品牌 Logo + 居中主副标题 + 居中圆角白色表单卡片（登录/注册切换、图标输入框、密码显隐、保持登录状态、主按钮）+ 底部 AppKey 说明
 @MainActor
 final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
 
@@ -452,11 +453,17 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
 
     private let theme = EMKitTheme.default
     private let scrollView = UIScrollView()
-    private let contentStack = UIStackView()
+    private let outerStack = UIStackView()
 
+    // 顶部居中品牌 Logo 与主副标题
+    private let brandShadowView = UIView()
     private let brandBadge = UILabel()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
+
+    // 居中纯白圆角表单卡片
+    private let formCard = UIView()
+    private let formStack = UIStackView()
     private let segmented = UISegmentedControl(items: ["登录", "注册"])
 
     private let usernameField = UITextField()
@@ -465,14 +472,13 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
     private let nicknameField = UITextField()
     private let eyeButton = UIButton(type: .system)
 
-    private var confirmGroup = UIView()
-    private var nicknameGroup = UIView()
     private var metaRow = UIView()
     private let rememberButton = UIButton(type: .system)
 
+    private let statusContainer = UIView()
+    private let statusLabel = UILabel()
     private let primaryButton = UIButton(type: .system)
     private let switchButton = UIButton(type: .system)
-    private let statusLabel = UILabel()
     private let footerLabel = UILabel()
 
     init(attemptAutoLogin: Bool = false, onLoggedIn: @escaping () -> Void) {
@@ -513,14 +519,24 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func setupUI() {
-        scrollView.keyboardDismissMode = .interactive
+        scrollView.keyboardDismissMode = .onDrag
+        scrollView.alwaysBounceVertical = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
 
-        contentStack.axis = .vertical
-        contentStack.spacing = 12
-        contentStack.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(contentStack)
+        // 居中容器，在大屏或 iPad 上限制最大宽度 400pt，保持与 Flutter/RN/鸿蒙一致比例
+        let centerContainer = UIView()
+        centerContainer.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(centerContainer)
+
+        outerStack.axis = .vertical
+        outerStack.alignment = .fill
+        outerStack.spacing = 0
+        outerStack.translatesAutoresizingMaskIntoConstraints = false
+        centerContainer.addSubview(outerStack)
+
+        let widthConstraint = centerContainer.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -48)
+        widthConstraint.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -528,78 +544,115 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            contentStack.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 24),
-            contentStack.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -24),
-            contentStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 24),
-            contentStack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -24),
+            centerContainer.topAnchor.constraint(greaterThanOrEqualTo: scrollView.contentLayoutGuide.topAnchor, constant: 28),
+            centerContainer.bottomAnchor.constraint(lessThanOrEqualTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -28),
+            centerContainer.centerYAnchor.constraint(greaterThanOrEqualTo: scrollView.frameLayoutGuide.centerYAnchor, constant: -16),
+            centerContainer.centerXAnchor.constraint(equalTo: scrollView.frameLayoutGuide.centerXAnchor),
+            widthConstraint,
+            centerContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 400),
+
+            outerStack.topAnchor.constraint(equalTo: centerContainer.topAnchor),
+            outerStack.bottomAnchor.constraint(equalTo: centerContainer.bottomAnchor),
+            outerStack.leadingAnchor.constraint(equalTo: centerContainer.leadingAnchor),
+            outerStack.trailingAnchor.constraint(equalTo: centerContainer.trailingAnchor),
         ])
 
-        // 1. 品牌标「环」
+        // 1. 居中翡翠绿圆角品牌 Logo「环」
         let brandRow = UIView()
+        brandShadowView.layer.shadowColor = theme.primaryColor.cgColor
+        brandShadowView.layer.shadowOpacity = 0.26
+        brandShadowView.layer.shadowRadius = 14
+        brandShadowView.layer.shadowOffset = CGSize(width: 0, height: 6)
+        brandShadowView.translatesAutoresizingMaskIntoConstraints = false
+
         brandBadge.text = "环"
-        brandBadge.font = .systemFont(ofSize: 22, weight: .bold)
+        brandBadge.font = .systemFont(ofSize: 30, weight: .bold)
         brandBadge.textColor = .white
         brandBadge.textAlignment = .center
         brandBadge.backgroundColor = theme.primaryColor
-        brandBadge.layer.cornerRadius = 15
+        brandBadge.layer.cornerRadius = 18
         brandBadge.clipsToBounds = true
+        brandBadge.accessibilityIdentifier = "demo_brand_logo"
         brandBadge.translatesAutoresizingMaskIntoConstraints = false
-        brandRow.addSubview(brandBadge)
+
+        brandShadowView.addSubview(brandBadge)
+        brandRow.addSubview(brandShadowView)
         NSLayoutConstraint.activate([
-            brandBadge.topAnchor.constraint(equalTo: brandRow.topAnchor),
-            brandBadge.bottomAnchor.constraint(equalTo: brandRow.bottomAnchor),
-            brandBadge.leadingAnchor.constraint(equalTo: brandRow.leadingAnchor),
-            brandBadge.widthAnchor.constraint(equalToConstant: 48),
-            brandBadge.heightAnchor.constraint(equalToConstant: 48),
+            brandShadowView.topAnchor.constraint(equalTo: brandRow.topAnchor),
+            brandShadowView.bottomAnchor.constraint(equalTo: brandRow.bottomAnchor),
+            brandShadowView.centerXAnchor.constraint(equalTo: brandRow.centerXAnchor),
+            brandShadowView.widthAnchor.constraint(equalToConstant: 64),
+            brandShadowView.heightAnchor.constraint(equalToConstant: 64),
+
+            brandBadge.topAnchor.constraint(equalTo: brandShadowView.topAnchor),
+            brandBadge.bottomAnchor.constraint(equalTo: brandShadowView.bottomAnchor),
+            brandBadge.leadingAnchor.constraint(equalTo: brandShadowView.leadingAnchor),
+            brandBadge.trailingAnchor.constraint(equalTo: brandShadowView.trailingAnchor),
         ])
 
-        // 2. 标题与副标题
+        // 2. 居中主标题与副标题
+        titleLabel.text = "环信 IM"
         titleLabel.font = .systemFont(ofSize: 24, weight: .bold)
         titleLabel.textColor = theme.incomingTextColor
+        titleLabel.textAlignment = .center
 
         subtitleLabel.font = .systemFont(ofSize: 13)
         subtitleLabel.textColor = theme.mutedColor
+        subtitleLabel.textAlignment = .center
         subtitleLabel.numberOfLines = 0
 
-        // 3. 登录 / 注册分段切换
+        // 3. 居中纯白圆角表单卡片
+        formCard.backgroundColor = theme.surfaceColor
+        formCard.layer.cornerRadius = 18
+        formCard.layer.borderWidth = 1
+        formCard.layer.borderColor = theme.lineColor.cgColor
+        formCard.translatesAutoresizingMaskIntoConstraints = false
+
+        formStack.axis = .vertical
+        formStack.spacing = 12
+        formStack.translatesAutoresizingMaskIntoConstraints = false
+        formCard.addSubview(formStack)
+        NSLayoutConstraint.activate([
+            formStack.topAnchor.constraint(equalTo: formCard.topAnchor, constant: 20),
+            formStack.bottomAnchor.constraint(equalTo: formCard.bottomAnchor, constant: -20),
+            formStack.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: 20),
+            formStack.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -20),
+        ])
+
+        // 3.1 「登录 | 注册」分段切换条
         segmented.selectedSegmentIndex = 0
         segmented.backgroundColor = theme.softColor
         segmented.selectedSegmentTintColor = theme.surfaceColor
-        segmented.setTitleTextAttributes([.foregroundColor: theme.mutedColor, .font: UIFont.systemFont(ofSize: 13.5, weight: .medium)], for: .normal)
-        segmented.setTitleTextAttributes([.foregroundColor: theme.incomingTextColor, .font: UIFont.systemFont(ofSize: 13.5, weight: .semibold)], for: .selected)
-        segmented.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        segmented.setTitleTextAttributes([.foregroundColor: theme.mutedColor, .font: UIFont.systemFont(ofSize: 14, weight: .medium)], for: .normal)
+        segmented.setTitleTextAttributes([.foregroundColor: theme.incomingTextColor, .font: UIFont.systemFont(ofSize: 14, weight: .semibold)], for: .selected)
+        segmented.heightAnchor.constraint(equalToConstant: 40).isActive = true
         segmented.addTarget(self, action: #selector(didChangeSegment), for: .valueChanged)
 
-        // 4. 输入框组
-        configureField(usernameField, placeholder: "请输入用户名（如 e2e_web_a）", isSecure: false, returnKey: .next)
+        // 3.2 带左侧图标的柔底圆角输入框
+        configureField(usernameField, placeholder: "用户名（如 e2e_web_a）", iconName: "person", isSecure: false, returnKey: .next)
         usernameField.accessibilityIdentifier = "auth_username_field"
 
-        configureField(passwordField, placeholder: "请输入密码（至少 6 位）", isSecure: true, returnKey: .done)
+        configureField(passwordField, placeholder: "密码（至少 6 位）", iconName: "lock", isSecure: true, returnKey: .done)
         passwordField.accessibilityIdentifier = "auth_password_field"
         eyeButton.setImage(UIImage(systemName: "eye.slash"), for: .normal)
         eyeButton.tintColor = theme.mutedColor
-        eyeButton.frame = CGRect(x: 0, y: 0, width: 40, height: 44)
+        eyeButton.frame = CGRect(x: 0, y: 0, width: 42, height: 46)
         eyeButton.addTarget(self, action: #selector(togglePasswordVisibility), for: .touchUpInside)
         passwordField.rightView = eyeButton
         passwordField.rightViewMode = .always
 
-        configureField(confirmField, placeholder: "再次输入密码", isSecure: true, returnKey: .next)
+        configureField(confirmField, placeholder: "确认密码", iconName: "lock.rotation", isSecure: true, returnKey: .next)
         confirmField.accessibilityIdentifier = "auth_confirm_field"
 
-        configureField(nicknameField, placeholder: "展示给好友的昵称（选填）", isSecure: false, returnKey: .done)
+        configureField(nicknameField, placeholder: "昵称（选填）", iconName: "person.text.rectangle", isSecure: false, returnKey: .done)
         nicknameField.accessibilityIdentifier = "auth_nickname_field"
 
-        let userGroup = makeFieldGroup(label: "用户名", field: usernameField)
-        let passGroup = makeFieldGroup(label: "密码", field: passwordField)
-        confirmGroup = makeFieldGroup(label: "确认密码", field: confirmField)
-        nicknameGroup = makeFieldGroup(label: "昵称（选填）", field: nicknameField)
-
-        // 5. 保持登录状态
+        // 3.3 保持登录状态勾选行
         rememberButton.setImage(UIImage(systemName: "checkmark.square.fill"), for: .normal)
         rememberButton.setTitle(" 保持登录状态", for: .normal)
         rememberButton.setTitleColor(theme.mutedColor, for: .normal)
         rememberButton.tintColor = theme.primaryColor
-        rememberButton.titleLabel?.font = .systemFont(ofSize: 12.5)
+        rememberButton.titleLabel?.font = .systemFont(ofSize: 13)
         rememberButton.contentHorizontalAlignment = .leading
         rememberButton.addTarget(self, action: #selector(toggleRemember), for: .touchUpInside)
         rememberButton.translatesAutoresizingMaskIntoConstraints = false
@@ -608,102 +661,132 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
             rememberButton.topAnchor.constraint(equalTo: metaRow.topAnchor),
             rememberButton.bottomAnchor.constraint(equalTo: metaRow.bottomAnchor),
             rememberButton.leadingAnchor.constraint(equalTo: metaRow.leadingAnchor, constant: 2),
-            rememberButton.heightAnchor.constraint(equalToConstant: 24),
+            rememberButton.heightAnchor.constraint(equalToConstant: 26),
         ])
 
-        // 6. 翡翠绿主按钮
-        primaryButton.backgroundColor = theme.primaryColor
-        primaryButton.setTitleColor(.white, for: .normal)
-        primaryButton.titleLabel?.font = .systemFont(ofSize: 15.5, weight: .semibold)
-        primaryButton.layer.cornerRadius = 12
-        primaryButton.heightAnchor.constraint(equalToConstant: 46).isActive = true
-        primaryButton.addTarget(self, action: #selector(didTapPrimary), for: .touchUpInside)
-        primaryButton.accessibilityIdentifier = "auth_primary_button"
-
-        // 7. 底部模式切换链接
-        switchButton.titleLabel?.font = .systemFont(ofSize: 13)
-        switchButton.addTarget(self, action: #selector(didTapSwitchLink), for: .touchUpInside)
-
-        // 8. 状态反馈 & AppKey 标注
+        // 3.4 错误/状态提示容器（平时隐藏）
+        statusContainer.layer.cornerRadius = 8
+        statusContainer.isHidden = true
         statusLabel.font = .systemFont(ofSize: 12.5)
         statusLabel.textColor = theme.badgeColor
         statusLabel.textAlignment = .center
         statusLabel.numberOfLines = 0
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusContainer.addSubview(statusLabel)
+        NSLayoutConstraint.activate([
+            statusLabel.topAnchor.constraint(equalTo: statusContainer.topAnchor, constant: 8),
+            statusLabel.bottomAnchor.constraint(equalTo: statusContainer.bottomAnchor, constant: -8),
+            statusLabel.leadingAnchor.constraint(equalTo: statusContainer.leadingAnchor, constant: 12),
+            statusLabel.trailingAnchor.constraint(equalTo: statusContainer.trailingAnchor, constant: -12),
+        ])
 
+        // 3.5 翡翠绿主操作按钮
+        primaryButton.backgroundColor = theme.primaryColor
+        primaryButton.setTitleColor(.white, for: .normal)
+        primaryButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        primaryButton.layer.cornerRadius = 12
+        primaryButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        primaryButton.addTarget(self, action: #selector(didTapPrimary), for: .touchUpInside)
+        primaryButton.accessibilityIdentifier = "auth_primary_button"
+
+        // 3.6 卡片底部模式切换链接
+        switchButton.titleLabel?.font = .systemFont(ofSize: 13)
+        switchButton.addTarget(self, action: #selector(didTapSwitchLink), for: .touchUpInside)
+
+        formStack.addArrangedSubview(segmented)
+        formStack.setCustomSpacing(18, after: segmented)
+        formStack.addArrangedSubview(usernameField)
+        formStack.addArrangedSubview(passwordField)
+        formStack.addArrangedSubview(confirmField)
+        formStack.addArrangedSubview(nicknameField)
+        formStack.addArrangedSubview(metaRow)
+        formStack.addArrangedSubview(statusContainer)
+        formStack.setCustomSpacing(18, after: metaRow)
+        formStack.addArrangedSubview(primaryButton)
+        formStack.addArrangedSubview(switchButton)
+
+        // 4. 底部 AppKey 说明
         footerLabel.text = "AppServer 认证 · \(EasemobConfig.appKey)"
-        footerLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        footerLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
         footerLabel.textColor = theme.mutedColor
         footerLabel.textAlignment = .center
+        footerLabel.numberOfLines = 0
 
-        contentStack.addArrangedSubview(brandRow)
-        contentStack.setCustomSpacing(16, after: brandRow)
-        contentStack.addArrangedSubview(titleLabel)
-        contentStack.setCustomSpacing(4, after: titleLabel)
-        contentStack.addArrangedSubview(subtitleLabel)
-        contentStack.setCustomSpacing(16, after: subtitleLabel)
-        contentStack.addArrangedSubview(segmented)
-        contentStack.setCustomSpacing(16, after: segmented)
-        contentStack.addArrangedSubview(userGroup)
-        contentStack.addArrangedSubview(passGroup)
-        contentStack.addArrangedSubview(confirmGroup)
-        contentStack.addArrangedSubview(nicknameGroup)
-        contentStack.addArrangedSubview(metaRow)
-        contentStack.addArrangedSubview(primaryButton)
-        contentStack.addArrangedSubview(switchButton)
-        contentStack.addArrangedSubview(statusLabel)
-        contentStack.setCustomSpacing(24, after: statusLabel)
-        contentStack.addArrangedSubview(footerLabel)
+        outerStack.addArrangedSubview(brandRow)
+        outerStack.setCustomSpacing(16, after: brandRow)
+        outerStack.addArrangedSubview(titleLabel)
+        outerStack.setCustomSpacing(6, after: titleLabel)
+        outerStack.addArrangedSubview(subtitleLabel)
+        outerStack.setCustomSpacing(24, after: subtitleLabel)
+        outerStack.addArrangedSubview(formCard)
+        outerStack.setCustomSpacing(20, after: formCard)
+        outerStack.addArrangedSubview(footerLabel)
     }
 
-    private func configureField(_ field: UITextField, placeholder: String, isSecure: Bool, returnKey: UIReturnKeyType) {
+    /// 配置统一柔底圆角输入框（带左侧 SF Symbol 图标与聚焦翡翠绿描边）
+    private func configureField(
+        _ field: UITextField,
+        placeholder: String,
+        iconName: String,
+        isSecure: Bool,
+        returnKey: UIReturnKeyType
+    ) {
         field.placeholder = placeholder
         field.isSecureTextEntry = isSecure
-        field.font = .systemFont(ofSize: 14.5)
+        field.font = .systemFont(ofSize: 15)
         field.textColor = theme.incomingTextColor
-        field.backgroundColor = theme.surfaceColor
-        field.layer.cornerRadius = 11
-        field.layer.borderWidth = 1
-        field.layer.borderColor = theme.lineColor.cgColor
+        field.backgroundColor = theme.softColor
+        field.layer.cornerRadius = 12
+        field.layer.borderWidth = 1.2
+        field.layer.borderColor = UIColor.clear.cgColor
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.returnKeyType = returnKey
         field.delegate = self
-        field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
+        field.heightAnchor.constraint(equalToConstant: 46).isActive = true
+
+        let iconContainer = UIView(frame: CGRect(x: 0, y: 0, width: 40, height: 46))
+        let iconView = UIImageView(image: UIImage(systemName: iconName))
+        iconView.tintColor = theme.mutedColor
+        iconView.contentMode = .scaleAspectFit
+        iconView.frame = CGRect(x: 13, y: 14, width: 18, height: 18)
+        iconContainer.addSubview(iconView)
+        field.leftView = iconContainer
         field.leftViewMode = .always
-        field.heightAnchor.constraint(equalToConstant: 44).isActive = true
     }
 
-    private func makeFieldGroup(label: String, field: UITextField) -> UIView {
-        let lbl = UILabel()
-        lbl.text = label
-        lbl.font = .systemFont(ofSize: 12, weight: .medium)
-        lbl.textColor = theme.mutedColor
-
-        let v = UIStackView(arrangedSubviews: [lbl, field])
-        v.axis = .vertical
-        v.spacing = 6
-        return v
+    /// 更新状态提示条显示样式（隐藏 / 加载态 / 错误态）
+    private func updateStatus(_ message: String?, isError: Bool) {
+        guard let message, !message.isEmpty else {
+            statusLabel.text = nil
+            statusContainer.isHidden = true
+            return
+        }
+        statusLabel.text = message
+        statusLabel.textColor = isError ? theme.badgeColor : theme.mutedColor
+        statusContainer.backgroundColor = isError
+            ? theme.badgeColor.withAlphaComponent(0.08)
+            : theme.softColor
+        statusContainer.isHidden = false
     }
 
     private func applyMode(_ newMode: Mode) {
         mode = newMode
         segmented.selectedSegmentIndex = (newMode == .login) ? 0 : 1
-        statusLabel.text = nil
+        updateStatus(nil, isError: false)
 
         if newMode == .login {
-            titleLabel.text = "欢迎回来"
-            subtitleLabel.text = "使用 AppServer 账号密码登录 UIKit Demo"
-            confirmGroup.isHidden = true
-            nicknameGroup.isHidden = true
+            subtitleLabel.text = "欢迎回来，请登录您的账号"
+            confirmField.isHidden = true
+            nicknameField.isHidden = true
             metaRow.isHidden = false
             primaryButton.setTitle("登录", for: .normal)
             passwordField.returnKeyType = .done
             setSwitchTitle(prefix: "还没有账号？", action: "立即注册")
         } else {
-            titleLabel.text = "创建账号"
-            subtitleLabel.text = "注册后由 AppServer 自动同步 IM 账号并下发令牌"
-            confirmGroup.isHidden = false
-            nicknameGroup.isHidden = false
+            subtitleLabel.text = "创建新账号并立即体验即时通讯"
+            confirmField.isHidden = false
+            nicknameField.isHidden = false
             metaRow.isHidden = true
             primaryButton.setTitle("注册并登录", for: .normal)
             passwordField.returnKeyType = .next
@@ -759,16 +842,14 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
         let pwd = passwordField.text ?? ""
 
         guard !uid.isEmpty, pwd.count >= 6 else {
-            statusLabel.textColor = theme.badgeColor
-            statusLabel.text = "请输入用户名和至少 6 位密码"
+            updateStatus("请输入用户名和至少 6 位密码", isError: true)
             return
         }
 
         if mode == .register {
             let confirm = confirmField.text ?? ""
             guard pwd == confirm else {
-                statusLabel.textColor = theme.badgeColor
-                statusLabel.text = "两次输入的密码不一致"
+                updateStatus("两次输入的密码不一致", isError: true)
                 return
             }
             let nick = nicknameField.text?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -806,8 +887,15 @@ final class DemoAuthViewController: UIViewController, UITextFieldDelegate {
         primaryButton.isEnabled = !busy
         primaryButton.alpha = busy ? 0.65 : 1.0
         segmented.isEnabled = !busy
-        statusLabel.textColor = busy ? theme.mutedColor : theme.badgeColor
-        statusLabel.text = message
+        updateStatus(message, isError: !busy)
+    }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        textField.layer.borderColor = theme.primaryColor.cgColor
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        textField.layer.borderColor = UIColor.clear.cgColor
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
