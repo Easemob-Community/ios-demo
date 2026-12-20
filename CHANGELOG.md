@@ -2,6 +2,14 @@
 
 所有 `ios-demo`（环信 UIKit 5.x iOS 示例工程）的重要变更均记录在本文件中。
 
+## [0.1.2] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：`0.1.2`
+- **修改内容**：
+  - 升级 `DemoLoginViewController`：新增用户名输入框、密文密码输入框、翡翠绿「登录」与「注册账号」按钮，对接 `server-demo` 的 `/api/register`、`/api/login` 与 `/api/easemob/token` 续签，支持与 Web Demo 同账号互通。
+
 ## [0.1.1] - 2026-12-20
 
 - **修改人**：dujiepeng

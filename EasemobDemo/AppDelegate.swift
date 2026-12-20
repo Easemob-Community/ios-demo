@@ -85,18 +85,22 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 // MARK: - Demo 登录页
 
-/// Demo 登录视图控制器：输入用户名后经由 Kit.shared.login 登录并进入 EMKit 主界面
+/// Demo 登录视图控制器：支持输入用户名与密码通过 server-demo 注册或登录，随后进入 EMKit 主界面
 @MainActor
 final class DemoLoginViewController: UIViewController {
     private let onLoggedIn: () -> Void
+    private let titleLabel = UILabel()
+    private let subLabel = UILabel()
     private let userField = UITextField()
-    private let statusLabel = UILabel()
+    private let passField = UITextField()
     private let loginButton = UIButton(type: .system)
+    private let registerButton = UIButton(type: .system)
+    private let statusLabel = UILabel()
 
     init(onLoggedIn: @escaping () -> Void) {
         self.onLoggedIn = onLoggedIn
         super.init(nibName: nil, bundle: nil)
-        self.title = "EMKit Demo \(EasemobConfig.demoVersion)"
+        self.title = "EMKit Demo"
     }
 
     required init?(coder: NSCoder) {
@@ -107,53 +111,109 @@ final class DemoLoginViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
 
-        userField.placeholder = "输入用户 ID（默认 emkit_ios_a）"
-        userField.text = "emkit_ios_a"
+        let brandColor = UIColor(red: 14 / 255.0, green: 138 / 255.0, blue: 120 / 255.0, alpha: 1)
+
+        titleLabel.text = "环信 UIKit 5.x"
+        titleLabel.font = .boldSystemFont(ofSize: 26)
+        titleLabel.textAlignment = .center
+
+        subLabel.text = "通过 server-demo 注册或登录（可与 Web Demo 互通）"
+        subLabel.font = .systemFont(ofSize: 13)
+        subLabel.textColor = .secondaryLabel
+        subLabel.textAlignment = .center
+        subLabel.numberOfLines = 0
+
+        userField.placeholder = "用户名（如 e2e_web_a）"
         userField.borderStyle = .roundedRect
         userField.autocapitalizationType = .none
+        userField.autocorrectionType = .no
+        userField.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
-        loginButton.setTitle("登录并进入 EMKit", for: .normal)
-        loginButton.backgroundColor = .systemBlue
+        passField.placeholder = "密码（至少 6 位）"
+        passField.borderStyle = .roundedRect
+        passField.isSecureTextEntry = true
+        passField.autocapitalizationType = .none
+        passField.autocorrectionType = .no
+        passField.heightAnchor.constraint(equalToConstant: 44).isActive = true
+
+        loginButton.setTitle("登录", for: .normal)
+        loginButton.backgroundColor = brandColor
         loginButton.setTitleColor(.white, for: .normal)
+        loginButton.titleLabel?.font = .boldSystemFont(ofSize: 16)
         loginButton.layer.cornerRadius = 10
         loginButton.heightAnchor.constraint(equalToConstant: 46).isActive = true
         loginButton.addTarget(self, action: #selector(didTapLogin), for: .touchUpInside)
+
+        registerButton.setTitle("注册账号", for: .normal)
+        registerButton.backgroundColor = UIColor(red: 237 / 255.0, green: 243 / 255.0, blue: 241 / 255.0, alpha: 1)
+        registerButton.setTitleColor(brandColor, for: .normal)
+        registerButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        registerButton.layer.cornerRadius = 10
+        registerButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        registerButton.addTarget(self, action: #selector(didTapRegister), for: .touchUpInside)
 
         statusLabel.font = .systemFont(ofSize: 13)
         statusLabel.textColor = .secondaryLabel
         statusLabel.numberOfLines = 0
         statusLabel.textAlignment = .center
 
-        let stack = UIStackView(arrangedSubviews: [userField, loginButton, statusLabel])
+        let stack = UIStackView(arrangedSubviews: [
+            titleLabel, subLabel, userField, passField, loginButton, registerButton, statusLabel
+        ])
         stack.axis = .vertical
-        stack.spacing = 16
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
         NSLayoutConstraint.activate([
-            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -30),
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28),
         ])
     }
 
-    @objc private func didTapLogin() {
+    @objc private func didTapRegister() {
         let uid = userField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !uid.isEmpty else {
-            statusLabel.text = "请输入用户 ID"
+        let pwd = passField.text ?? ""
+        guard !uid.isEmpty, pwd.count >= 6 else {
+            statusLabel.text = "请输入用户名和至少 6 位密码"
             return
         }
-        loginButton.isEnabled = false
-        statusLabel.text = "正在通过 server-demo 获取 Token 并登录..."
+        setBusy(true, text: "正在注册账号...")
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await Kit.shared.login(userId: uid)
-                self.onLoggedIn()
+                try await ChatService.shared.register(username: uid, password: pwd)
+                self.setBusy(false, text: "注册成功！请点击「登录」")
             } catch {
-                self.loginButton.isEnabled = true
-                self.statusLabel.text = "登录失败: \(error.localizedDescription)"
+                self.setBusy(false, text: "注册失败: \(error.localizedDescription)")
             }
         }
+    }
+
+    @objc private func didTapLogin() {
+        let uid = userField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let pwd = passField.text ?? ""
+        guard !uid.isEmpty, !pwd.isEmpty else {
+            statusLabel.text = "请输入用户名和密码"
+            return
+        }
+        setBusy(true, text: "正在通过 server-demo 登录并获取 Token...")
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let res = try await ChatService.shared.login(username: uid, password: pwd)
+                try await Kit.shared.login(userId: res.easemobUserId)
+                self.onLoggedIn()
+            } catch {
+                self.setBusy(false, text: "登录失败: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func setBusy(_ busy: Bool, text: String) {
+        loginButton.isEnabled = !busy
+        registerButton.isEnabled = !busy
+        statusLabel.text = text
     }
 }
