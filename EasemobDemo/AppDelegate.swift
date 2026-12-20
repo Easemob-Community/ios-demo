@@ -160,6 +160,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                             let msg = Message.makeLocation(conversationId: openPeer, conversationType: .single, from: res.easemobUserId, to: openPeer, location: loc)
                             _ = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: msg), ctx: Kit.shared.makeInternalCtx(flowName: PageIds.chat))
                         }
+                        if args.contains("-send_demo_video") {
+                            try? await Task.sleep(nanoseconds: 1_200_000_000)
+                            let att = Attachment(localPath: "/Users/dujiepeng/Desktop/assets/video.mp4", fileName: "video.mp4", mimeType: "video/mp4", sizeBytes: 4006694)
+                            let msg = Message.makeAttachment(conversationId: openPeer, conversationType: .single, from: res.easemobUserId, to: openPeer, type: .video, attachment: att)
+                            _ = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: msg), ctx: Kit.shared.makeInternalCtx(flowName: PageIds.chat))
+                        }
                     }
                 } catch {}
             }
