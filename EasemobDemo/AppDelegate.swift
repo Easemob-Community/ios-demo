@@ -26,33 +26,60 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Kit.shared.onEvent(EventNames.featureUnavailable) { [weak self] (payload: FeatureUnavailablePayload) in
             let alert = UIAlertController(title: "下期见", message: "功能 \(payload.feature) 暂未开放", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "知道了", style: .default))
-            self?.topViewController()?.present(alert, animated: true)
+            self?.activeTopViewController()?.present(alert, animated: true)
         }
-
-        // 4. 启动登录页
-        let loginVC = DemoLoginViewController { [weak self] in
-            self?.window?.rootViewController = EMKitTabBarController(kit: .shared)
-        }
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = UINavigationController(rootViewController: loginVC)
-        window?.makeKeyAndVisible()
         return true
     }
 
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        EMClient.shared().applicationDidEnterBackground(application)
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        // 适配 iOS 27 强制 UIScene 生命周期
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
     }
 
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        EMClient.shared().applicationWillEnterForeground(application)
-    }
-
-    private func topViewController() -> UIViewController? {
-        var vc = window?.rootViewController
+    private func activeTopViewController() -> UIViewController? {
+        let keyWindow = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow } ?? window
+        var vc = keyWindow?.rootViewController
         while let presented = vc?.presentedViewController {
             vc = presented
         }
         return vc
+    }
+}
+
+/// 标准 UISceneDelegate，兼容 iOS 15 ~ iOS 27 场景生命周期
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let win = UIWindow(windowScene: windowScene)
+        let loginVC = DemoLoginViewController { [weak win] in
+            win?.rootViewController = EMKitTabBarController(kit: .shared)
+        }
+        win.rootViewController = UINavigationController(rootViewController: loginVC)
+        win.makeKeyAndVisible()
+        self.window = win
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        EMClient.shared().applicationDidEnterBackground(UIApplication.shared)
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        EMClient.shared().applicationWillEnterForeground(UIApplication.shared)
     }
 }
 

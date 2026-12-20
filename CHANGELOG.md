@@ -2,6 +2,14 @@
 
 所有 `ios-demo`（环信 UIKit 5.x iOS 示例工程）的重要变更均记录在本文件中。
 
+## [0.1.1] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：`0.1.1`
+- **修改内容**：
+  - 适配 iOS 27 强制 UIScene 生命周期：新增 `SceneDelegate` 并在 `Info.plist` 配置 `UIApplicationSceneManifest`，修复在 iOS 27 模拟器（`iPhone 18 Pro`）启动时触发 `EXC_BREAKPOINT (NoSceneLifecycleAdoption)` 闪退的问题。
+
 ## [0.1.0] - 2026-12-20
 
 - **修改人**：iOS 端主程
