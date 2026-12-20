@@ -2,6 +2,14 @@
 
 所有 `ios-demo`（环信 UIKit 5.x iOS 示例工程）的重要变更均记录在本文件中。
 
+## [0.2.1] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：`0.2.1`
+- **修改内容**：
+  - 完整示范位置消息扩展点闭环：通过 `addBeforeSendMiddleware` / `addAfterReceiveMiddleware` 为 `location` 消息自动写入/补齐 `ext.thumbnailUrl`（指向 `server-demo` `/api/mock-map` 动态 PNG 地图接口），通过 `registerMessageRenderer(for: MessageTypeIds.location)` 注册 `DemoLocationBubbleView` 实现发送方与接收方统一渲染微信风格位置地图卡片，并覆盖 `Ops.locationView` 展示位置详情。
+
 ## [0.2.0] - 2026-12-20
 
 - **修改人**：dujiepeng

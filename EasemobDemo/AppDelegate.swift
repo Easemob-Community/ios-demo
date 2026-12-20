@@ -34,7 +34,45 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             return ContactSearchUserOutput(items: users)
         }
 
-        // 4. 监听后续期占位功能事件，按规范提示“下期见”
+        // 4. 位置消息扩展点演示：发送前写入 ext.thumbnailUrl，接收后兜底补齐，收发双端统一用自定义地图卡片渲染
+        let buildMapThumbUrl: @Sendable (Location) -> String = { loc in
+            let encodedName = (loc.name ?? "位置").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+            return "\(EasemobConfig.serverDemoBaseURL)/api/mock-map?lat=\(loc.latitude)&lng=\(loc.longitude)&name=\(encodedName)"
+        }
+        Kit.shared.addBeforeSendMiddleware { message in
+            guard message.type == .location, let loc = message.location else { return message }
+            var updated = message
+            if updated.ext["thumbnailUrl"]?.isEmpty ?? true {
+                updated.ext["thumbnailUrl"] = buildMapThumbUrl(loc)
+            }
+            return updated
+        }
+        Kit.shared.addAfterReceiveMiddleware { message in
+            guard message.type == .location, let loc = message.location else { return message }
+            var updated = message
+            if updated.ext["thumbnailUrl"]?.isEmpty ?? true {
+                updated.ext["thumbnailUrl"] = buildMapThumbUrl(loc)
+            }
+            return updated
+        }
+        try? Kit.shared.registerMessageRenderer(for: MessageTypeIds.location) { message in
+            guard let loc = message.location else { return nil }
+            let thumb = (message.ext["thumbnailUrl"]?.isEmpty == false) ? message.ext["thumbnailUrl"] : buildMapThumbUrl(loc)
+            return DemoLocationBubbleView(
+                title: loc.name ?? "示例位置",
+                address: loc.address ?? String(format: "%.4f, %.4f", loc.latitude, loc.longitude),
+                thumbnailUrl: thumb
+            )
+        }
+        Kit.shared.override(Ops.locationView) { [weak self] input, _ in
+            let loc = input.location
+            let msg = "\(loc.name ?? "位置")\n\(loc.address ?? "")\n(\(loc.latitude), \(loc.longitude))"
+            let alert = UIAlertController(title: "位置详情", message: msg, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "知道了", style: .default))
+            self?.activeTopViewController()?.present(alert, animated: true)
+        }
+
+        // 5. 监听后续期占位功能事件，按规范提示“下期见”
         Kit.shared.onEvent(EventNames.featureUnavailable) { [weak self] (payload: FeatureUnavailablePayload) in
             let alert = UIAlertController(title: "下期见", message: "功能 \(payload.feature) 暂未开放", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "知道了", style: .default))
@@ -116,6 +154,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                         let chatVC = ChatViewController(conversationId: openPeer, conversationType: .single, displayName: openPeer, kit: .shared)
                         chatVC.hidesBottomBarWhenPushed = true
                         nav.pushViewController(chatVC, animated: false)
+                        if args.contains("-send_demo_location") {
+                            try? await Task.sleep(nanoseconds: 1_200_000_000)
+                            let loc = Location(latitude: 39.9928, longitude: 116.4165, name: "环信大厦 · 3 号楼", address: "北京市朝阳区北苑路 28 号")
+                            let msg = Message.makeLocation(conversationId: openPeer, conversationType: .single, from: res.easemobUserId, to: openPeer, location: loc)
+                            _ = try? await Kit.shared.run(Ops.messageSend, MessageSendInput(message: msg), ctx: Kit.shared.makeInternalCtx(flowName: PageIds.chat))
+                        }
                     }
                 } catch {}
             }
@@ -969,5 +1013,76 @@ final class DemoProfileViewController: UIViewController, UITableViewDataSource, 
             })
             present(alert, animated: true)
         }
+    }
+}
+
+// MARK: - 自定义位置消息地图卡片气泡（发送方与接收方统一渲染）
+
+/// 微信风格位置消息卡片：上方名称+地址，下方加载 ext.thumbnailUrl 地图 PNG
+@MainActor
+final class DemoLocationBubbleView: UIView {
+    private let titleLabel = UILabel()
+    private let addrLabel = UILabel()
+    private let mapImageView = UIImageView()
+
+    init(title: String, address: String, thumbnailUrl: String?) {
+        super.init(frame: .zero)
+        backgroundColor = .white
+        layer.cornerRadius = 12
+        layer.borderWidth = 0.8
+        layer.borderColor = UIColor(red: 228 / 255.0, green: 233 / 255.0, blue: 231 / 255.0, alpha: 1).cgColor
+        clipsToBounds = true
+
+        titleLabel.text = title
+        titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
+        titleLabel.textColor = UIColor(red: 22 / 255.0, green: 32 / 255.0, blue: 30 / 255.0, alpha: 1)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        addrLabel.text = address
+        addrLabel.font = .systemFont(ofSize: 11.5)
+        addrLabel.textColor = UIColor(red: 126 / 255.0, green: 140 / 255.0, blue: 136 / 255.0, alpha: 1)
+        addrLabel.lineBreakMode = .byTruncatingTail
+        addrLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        mapImageView.contentMode = .scaleAspectFill
+        mapImageView.clipsToBounds = true
+        mapImageView.backgroundColor = UIColor(red: 237 / 255.0, green: 243 / 255.0, blue: 241 / 255.0, alpha: 1)
+        mapImageView.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(titleLabel)
+        addSubview(addrLabel)
+        addSubview(mapImageView)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 230),
+
+            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+
+            addrLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            addrLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            addrLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+
+            mapImageView.topAnchor.constraint(equalTo: addrLabel.bottomAnchor, constant: 8),
+            mapImageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            mapImageView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            mapImageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            mapImageView.heightAnchor.constraint(equalToConstant: 110),
+        ])
+
+        if let urlStr = thumbnailUrl, let url = URL(string: urlStr) {
+            Task { [weak self] in
+                if let (data, _) = try? await URLSession.shared.data(from: url),
+                   let img = UIImage(data: data) {
+                    self?.mapImageView.image = img
+                }
+            }
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("不支持 Storyboard 初始化")
     }
 }
